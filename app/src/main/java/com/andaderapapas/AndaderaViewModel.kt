@@ -56,6 +56,12 @@ class AndaderaViewModel(app: Application) : AndroidViewModel(app) {
     var graficando by mutableStateOf(false)
         private set
     var aviso by mutableStateOf<String?>(null)
+    var bytesRecibidos by mutableStateOf(0L)          // diagnostico: cuantos bytes han llegado
+        private set
+    var lineasNoEntendidas by mutableStateOf(0)       // diagnostico: lineas que no tienen el formato esperado
+        private set
+    var ultimaNoEntendida by mutableStateOf("")
+        private set
     val muestras = mutableStateListOf<Int>()
     val eventos = mutableStateListOf<String>()
     val crudos = mutableStateListOf<String>()
@@ -121,6 +127,7 @@ class AndaderaViewModel(app: Application) : AndroidViewModel(app) {
                     socket = s
                     conexion = Conexion.CONECTADO
                     emergAnt = false; caidaAnt = false
+                    bytesRecibidos = 0; lineasNoEntendidas = 0; ultimaNoEntendida = ""
                     evento("App conectada a $nombreDispositivo")
                     principal.post(latido)
                     if (graficando) enviar('L')
@@ -162,7 +169,10 @@ class AndaderaViewModel(app: Application) : AndroidViewModel(app) {
                 val n = entrada.read(buffer)
                 if (n < 0) break
                 val lineas = separador.agregar(buffer, n)
-                if (lineas.isNotEmpty()) principal.post { lineas.forEach { procesar(it) } }
+                principal.post {
+                    bytesRecibidos += n
+                    lineas.forEach { procesar(it) }
+                }
             }
         } catch (e: IOException) {
             // se cerro el socket o se perdio la conexion
@@ -202,7 +212,11 @@ class AndaderaViewModel(app: Application) : AndroidViewModel(app) {
                 if (muestras.size > MAX_MUESTRAS) muestras.removeAt(0)
             }
             is Mensaje.Datos -> mostrar(m)
-            null -> Unit
+            null -> {
+                lineasNoEntendidas++
+                // se muestra con los caracteres raros visibles, para poder ver que manda el PIC
+                ultimaNoEntendida = linea.take(60).map { if (it in ' '..'~') it else '·' }.joinToString("")
+            }
         }
     }
 

@@ -39,7 +39,9 @@ object Protocolo {
             val v = l.substring(1).toIntOrNull() ?: return null
             return if (v in 0..1023) Mensaje.Muestra(v) else null
         }
-        val p = l.split(',').map { it.trim().toIntOrNull() ?: return null }
+        val p = l.split(',')
+            .dropLastWhile { it.isBlank() }               // tolera una coma al final de la linea
+            .map { it.trim().toIntOrNull() ?: return null }
         if (p.size < 7 || p.size > 8) return null
         return Mensaje.Datos(
             Lectura(
@@ -61,8 +63,9 @@ class Separador(private val maximo: Int = 200) {
         for (i in 0 until n) {
             val c = (bytes[i].toInt() and 0xFF).toChar()
             when {
-                c == '\n' -> { lineas.add(sb.toString()); sb.setLength(0) }
-                c == '\r' -> Unit
+                // \n o \r terminan la linea (sirve con "\n", "\r\n" o solo "\r")
+                c == '\n' || c == '\r' -> if (sb.isNotEmpty()) { lineas.add(sb.toString()); sb.setLength(0) }
+                c < ' ' -> Unit                                  // ignora otros caracteres de control, como \0
                 else -> {
                     sb.append(c)
                     if (sb.length > maximo) sb.setLength(0)   // basura sin fin de linea

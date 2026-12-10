@@ -281,7 +281,9 @@ fun PanelPapas(vm: AndaderaViewModel) {
 
     val estado = when {
         !conectado -> Estado(Gris, "Sin conexión", "Conecta la app a la andadera")
-        l == null -> Estado(Gris, "Esperando datos...", "Conectado, recibiendo información")
+        l == null && vm.lineasNoEntendidas > 0 ->
+            Estado(Naranja, "Datos no reconocidos", "Llegan datos pero no tienen el formato esperado (ver pestaña Técnico)")
+        l == null -> Estado(Gris, "Esperando datos...", "Conectado, pero la andadera aún no manda nada")
         l.emergencia -> Estado(Rojo, "¡EMERGENCIA!", "El niño presionó el botón de ayuda")
         l.caida -> Estado(Rojo, "¡CAÍDA!", "La andadera está inclinada o en el piso")
         l.distCm in 1 until Protocolo.DIST_AVISO -> Estado(Naranja, "Cuidado", "Hay un obstáculo a ${l.distCm} cm")
@@ -371,6 +373,12 @@ fun PanelTecnico(vm: AndaderaViewModel) {
         Text(vm.crudos.firstOrNull() ?: "---", fontFamily = FontFamily.Monospace, fontSize = 14.sp)
         Text("Formato: temp*10, dist, bpm, inclinado, emergencia, caida, luz, bpm_prom",
             fontSize = 12.sp, color = GrisTexto)
+        Text("Bytes recibidos: ${vm.bytesRecibidos}   Líneas no reconocidas: ${vm.lineasNoEntendidas}",
+            fontSize = 12.sp, color = GrisTexto)
+        if (vm.ultimaNoEntendida.isNotEmpty()) {
+            Text("Última no reconocida: ${vm.ultimaNoEntendida}", fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp, color = Naranja)
+        }
         vm.lectura?.let {
             Text("BPM instantáneo: ${it.bpm}   BPM promedio: ${it.bpmProm ?: "(código viejo)"}", fontSize = 14.sp)
         }
