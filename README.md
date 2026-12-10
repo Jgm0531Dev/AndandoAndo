@@ -1,4 +1,4 @@
-# AndaderaPapas
+# AndandoAndo
 
 App Android para monitorear una **andadera inteligente** desde el celular mediante Bluetooth (módulo HC-06 / Bluetooth SPP).
 
