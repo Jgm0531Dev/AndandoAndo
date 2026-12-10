@@ -1,4 +1,4 @@
-package com.andadera.papas
+package com.andaderapapas
 
 import android.annotation.SuppressLint
 import android.app.Application

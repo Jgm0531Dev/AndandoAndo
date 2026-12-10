@@ -1,4 +1,4 @@
-package com.andadera.papas
+package com.andaderapapas
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
