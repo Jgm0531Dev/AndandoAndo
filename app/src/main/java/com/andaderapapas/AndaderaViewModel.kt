@@ -27,7 +27,6 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 
-
 enum class Conexion { DESCONECTADO, CONECTANDO, CONECTADO }
 
 /**

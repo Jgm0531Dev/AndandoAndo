@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ventana oscura al abrir la app cuando el celular esta en modo oscuro (evita el destello blanco) -->
+    <style name="Theme.AndaderaPapas" parent="android:Theme.Material.NoActionBar" />
+</resources>

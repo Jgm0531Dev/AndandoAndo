@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +43,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
-
 // Colores de la app
 private val Azul = Color(0xFF1565C0)
 private val Verde = Color(0xFF2E7D32)
@@ -72,6 +75,33 @@ private val Naranja = Color(0xFFEF6C00)
 private val Gris = Color(0xFF757575)
 private val Fondo = Color(0xFFF2F4F7)
 
+// Paletas para modo claro y modo oscuro.
+// Los colores de estado (verde, naranja, rojo) son iguales en los dos porque llevan texto blanco encima.
+private val TemaClaro = lightColorScheme(
+    primary = Azul,
+    background = Fondo,
+    surface = Color.White,
+    onSurfaceVariant = Gris,                 // textos secundarios
+    tertiaryContainer = Color(0xFFFFF3E0),   // fondo de los avisos
+    onTertiaryContainer = Color(0xFF3E2723)
+)
+private val TemaOscuro = darkColorScheme(
+    primary = Color(0xFF90CAF9),             // azul mas claro para que se lea sobre fondo oscuro
+    onPrimary = Color(0xFF0D2A4A),
+    background = Color(0xFF121417),
+    surface = Color(0xFF1E2227),
+    onSurfaceVariant = Color(0xFFB0B4BA),
+    tertiaryContainer = Color(0xFF4A3216),
+    onTertiaryContainer = Color(0xFFFFE0B2)
+)
+
+// Gris para textos secundarios: cambia segun el tema
+private val GrisTexto: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+// Modo del tema que eligio el usuario (se guarda en el celular)
+enum class ModoTema(val etiqueta: String) { AUTO("🌓 Auto"), CLARO("☀️ Claro"), OSCURO("🌙 Oscuro") }
+
 class MainActivity : ComponentActivity() {
     private val vm: AndaderaViewModel by viewModels()
 
@@ -79,18 +109,42 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // la pantalla no se apaga mientras se vigila
+        val ajustes = getSharedPreferences("ajustes", MODE_PRIVATE)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Azul, background = Fondo, surface = Color.White)) {
-                PantallaPrincipal(vm)
+            var modo by remember {
+                mutableStateOf(ModoTema.entries.getOrElse(ajustes.getInt("tema", 0)) { ModoTema.AUTO })
+            }
+            val oscuro = when (modo) {
+                ModoTema.AUTO -> isSystemInDarkTheme()   // sigue el modo del celular
+                ModoTema.CLARO -> false
+                ModoTema.OSCURO -> true
+            }
+            // Iconos de la barra de estado claros u oscuros segun el tema elegido
+            DisposableEffect(oscuro) {
+                val transparente = android.graphics.Color.TRANSPARENT
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(transparente, transparente) { oscuro },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF),
+                        android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+                    ) { oscuro }
+                )
+                onDispose {}
+            }
+            MaterialTheme(colorScheme = if (oscuro) TemaOscuro else TemaClaro) {
+                PantallaPrincipal(vm, modo) {
+                    modo = ModoTema.entries[(modo.ordinal + 1) % ModoTema.entries.size]
+                    ajustes.edit().putInt("tema", modo.ordinal).apply()
+                }
             }
         }
     }
 }
 
 @Composable
-fun PantallaPrincipal(vm: AndaderaViewModel) {
+fun PantallaPrincipal(vm: AndaderaViewModel, modo: ModoTema, cambiarTema: () -> Unit) {
     var pestana by rememberSaveable { mutableIntStateOf(0) }
-    Scaffold(containerColor = Fondo) { margen ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { margen ->
         Column(
             Modifier
                 .padding(margen)
@@ -99,7 +153,7 @@ fun PantallaPrincipal(vm: AndaderaViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Encabezado(vm)
+            Encabezado(vm, modo, cambiarTema)
             vm.aviso?.let { Aviso(it) { vm.aviso = null } }
             if (vm.conexion != Conexion.CONECTADO) PanelConexion(vm)
             Selector(pestana) { pestana = it }
@@ -111,7 +165,7 @@ fun PantallaPrincipal(vm: AndaderaViewModel) {
 // ---------------- Encabezado y conexion ----------------
 
 @Composable
-fun Encabezado(vm: AndaderaViewModel) {
+fun Encabezado(vm: AndaderaViewModel, modo: ModoTema, cambiarTema: () -> Unit) {
     val (color, texto) = when (vm.conexion) {
         Conexion.CONECTADO -> Verde to "Conectado"
         Conexion.CONECTANDO -> Naranja to "Conectando..."
@@ -125,10 +179,11 @@ fun Encabezado(vm: AndaderaViewModel) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     if (vm.conexion == Conexion.CONECTADO) "$texto a ${vm.nombreDispositivo}" else texto,
-                    fontSize = 14.sp, color = Gris
+                    fontSize = 14.sp, color = GrisTexto
                 )
             }
         }
+        TextButton(onClick = cambiarTema) { Text(modo.etiqueta) }
         if (vm.conexion == Conexion.CONECTADO) {
             TextButton(onClick = { vm.desconectar() }) { Text("Desconectar") }
         }
@@ -137,7 +192,7 @@ fun Encabezado(vm: AndaderaViewModel) {
 
 @Composable
 fun Aviso(texto: String, cerrar: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0))) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(texto, Modifier.weight(1f), fontSize = 14.sp)
             TextButton(onClick = cerrar) { Text("OK") }
@@ -184,7 +239,7 @@ fun PanelConexion(vm: AndaderaViewModel) {
                 if (lista.isEmpty()) {
                     Text("No hay dispositivos emparejados. Empareja el HC-06 en los ajustes de Bluetooth (PIN 1234 o 0000).")
                 } else {
-                    Text("Elige el módulo de la andadera (normalmente HC-06):", fontSize = 14.sp, color = Gris)
+                    Text("Elige el módulo de la andadera (normalmente HC-06):", fontSize = 14.sp, color = GrisTexto)
                     lista.forEach { d ->
                         OutlinedButton(onClick = { vm.conectar(d) }, Modifier.fillMaxWidth()) {
                             Text("${vm.nombreDe(d)}  (${d.address})")
@@ -251,7 +306,7 @@ fun PanelPapas(vm: AndaderaViewModel) {
     if (vm.alarmaActiva) {
         if (vm.silenciado) {
             Text("Alarma silenciada en el celular. La andadera sigue avisando hasta que se resuelva.",
-                fontSize = 14.sp, color = Gris, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                fontSize = 14.sp, color = GrisTexto, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         } else {
             Button(
                 onClick = { vm.atender() },
@@ -283,7 +338,7 @@ fun PanelPapas(vm: AndaderaViewModel) {
         { Dato("Luz", l?.let { if (it.luzEncendida) "Encendida" else "Apagada" } ?: sin,
             if (l?.luzEncendida == true) "Está oscuro" else "Hay luz") }
     )
-    Text("Última lectura: ${vm.horaUltima}", fontSize = 13.sp, color = Gris,
+    Text("Última lectura: ${vm.horaUltima}", fontSize = 13.sp, color = GrisTexto,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }
 
@@ -297,11 +352,11 @@ fun Fila(izq: @Composable () -> Unit, der: @Composable () -> Unit) {
 
 @Composable
 fun Dato(titulo: String, valor: String, detalle: String) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
-            Text(titulo, fontSize = 13.sp, color = Gris)
+            Text(titulo, fontSize = 13.sp, color = GrisTexto)
             Text(valor, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(detalle, fontSize = 12.sp, color = Gris)
+            Text(detalle, fontSize = 12.sp, color = GrisTexto)
         }
     }
 }
@@ -315,7 +370,7 @@ fun PanelTecnico(vm: AndaderaViewModel) {
     Tarjeta("Último dato recibido") {
         Text(vm.crudos.firstOrNull() ?: "---", fontFamily = FontFamily.Monospace, fontSize = 14.sp)
         Text("Formato: temp*10, dist, bpm, inclinado, emergencia, caida, luz, bpm_prom",
-            fontSize = 12.sp, color = Gris)
+            fontSize = 12.sp, color = GrisTexto)
         vm.lectura?.let {
             Text("BPM instantáneo: ${it.bpm}   BPM promedio: ${it.bpmProm ?: "(código viejo)"}", fontSize = 14.sp)
         }
@@ -349,12 +404,12 @@ fun PanelTecnico(vm: AndaderaViewModel) {
         Text(
             if (datos.isEmpty()) "ADC de 0 a 1023, 50 muestras por segundo"
             else "ADC actual ${datos.last()}   min ${datos.min()}   max ${datos.max()}   (últimos 5 s)",
-            fontSize = 12.sp, color = Gris
+            fontSize = 12.sp, color = GrisTexto
         )
     }
 
     Tarjeta("Eventos") {
-        if (vm.eventos.isEmpty()) Text("Sin eventos todavía", color = Gris)
+        if (vm.eventos.isEmpty()) Text("Sin eventos todavía", color = GrisTexto)
         vm.eventos.forEach { Text(it, fontSize = 14.sp) }
         OutlinedButton(onClick = {
             val enviar = Intent(Intent.ACTION_SEND).apply {
@@ -367,14 +422,14 @@ fun PanelTecnico(vm: AndaderaViewModel) {
     }
 
     Tarjeta("Últimos datos crudos") {
-        if (vm.crudos.isEmpty()) Text("---", color = Gris)
+        if (vm.crudos.isEmpty()) Text("---", color = GrisTexto)
         vm.crudos.forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
     }
 }
 
 @Composable
 fun Tarjeta(titulo: String, contenido: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(titulo, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             contenido()
